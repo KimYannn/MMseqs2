@@ -95,14 +95,12 @@ void __launch_bounds__(256,2) GaplessFilter_row_wise_many_pass_half2(
 
 
     auto init_local_score_profile = [&]() {
-        for (int i=thid; i<21*21; i+=blockDim.x) {
-            __half2 temp0;
-            temp0.x = cBLOSUM62_dev[21*(i/21)+(i%21)];
-            for (int j=0; j<21; j++) {
-                temp0.y = cBLOSUM62_dev[21*(i/21)+j];
-                shared_BLOSUM62[i/21][21*(i%21)+j]=temp0;
-            }
-        }
+        // Copy precomputed __half2 table from constant memory to shared memory.
+        // Replaces per-block int8->half2 conversion + index arithmetic in old nested loop.
+        const __half2* __restrict__ src = reinterpret_cast<const __half2*>(deviceBlosum_h2);
+        __half2* dst = reinterpret_cast<__half2*>(shared_BLOSUM62);
+        for (int i = thid; i < 21*21*21; i += blockDim.x)
+            dst[i] = src[i];
         __syncthreads();
     };
 
@@ -546,14 +544,12 @@ void __launch_bounds__(256,2) GaplessFilter_row_wise_half2(
 
 
     auto init_local_score_profile = [&]() {
-        for (int i=thid; i<21*21; i+=blockDim.x) {
-            __half2 temp0;
-            temp0.x = cBLOSUM62_dev[21*(i/21)+(i%21)];
-            for (int j=0; j<21; j++) {
-                temp0.y = cBLOSUM62_dev[21*(i/21)+j];
-                shared_BLOSUM62[i/21][21*(i%21)+j]=temp0;
-            }
-        }
+        // Copy precomputed __half2 table from constant memory to shared memory.
+        // Replaces per-block int8->half2 conversion + index arithmetic in old nested loop.
+        const __half2* __restrict__ src = reinterpret_cast<const __half2*>(deviceBlosum_h2);
+        __half2* dst = reinterpret_cast<__half2*>(shared_BLOSUM62);
+        for (int i = thid; i < 21*21*21; i += blockDim.x)
+            dst[i] = src[i];
         __syncthreads();
     };
 

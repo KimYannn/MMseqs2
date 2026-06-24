@@ -9,8 +9,10 @@ namespace cudasw4{
     __constant__ std::int8_t deviceBlosum[25*25];
     __constant__ int deviceBlosumDim;
     __constant__ int deviceBlosumDimSquared;
+    __constant__ __half2 deviceBlosum_h2[21][21*21];
+    static __half2 hostBlosum_h2[21][21*21];
     #endif
-    
+
     std::int8_t hostBlosum[25*25];
     int hostBlosumDim;
     int hostBlosumDimSquared;
@@ -105,17 +107,33 @@ namespace cudasw4{
                 break;
         }
     #ifdef __CUDACC__
+        // Precompute __half2 expansion for the gapless kernel (hardcoded dim=21).
+        // Layout: hostBlosum_h2[q][21*s0+s1] = {score(q,s0), score(q,s1)}
+        // Avoids 9261 int8->half2 conversions + index arithmetic per block launch.
+        constexpr int kDim21 = 21;
+        for (int q = 0; q < kDim21; q++) {
+            for (int s0 = 0; s0 < kDim21; s0++) {
+                for (int s1 = 0; s1 < kDim21; s1++) {
+                    hostBlosum_h2[q][kDim21*s0 + s1] = __floats2half2_rn(
+                        (float)hostBlosum[hostBlosumDim*q + s0],
+                        (float)hostBlosum[hostBlosumDim*q + s1]
+                    );
+                }
+            }
+        }
+
         RevertDeviceId rdi{};
-    
+
         int numGpus = deviceIds.size();
-    
+
         for(int gpu = 0; gpu < numGpus; gpu++){
             cudaSetDevice(deviceIds[gpu]); CUERR;
             cudaMemcpyToSymbol(deviceBlosum, &(hostBlosum[0]), sizeof(std::int8_t) * hostBlosumDim * hostBlosumDim); CUERR;
             cudaMemcpyToSymbol(deviceBlosumDim, &hostBlosumDim, sizeof(int)); CUERR;
             cudaMemcpyToSymbol(deviceBlosumDimSquared, &hostBlosumDimSquared, sizeof(int)); CUERR;
+            cudaMemcpyToSymbol(deviceBlosum_h2, hostBlosum_h2, sizeof(hostBlosum_h2)); CUERR;
         }
-    #endif    
+    #endif
     }
 
 } //namespace cudasw4
